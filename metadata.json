@@ -1,0 +1,5 @@
+{
+  "name": "Porto Boavista Weather",
+  "description": "Real-time humidity and temperature dashboard for Boavista, Porto.",
+  "requestFramePermissions": []
+}
