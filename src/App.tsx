@@ -23,7 +23,9 @@ import {
   YAxis, 
   CartesianGrid, 
   Tooltip, 
-  ResponsiveContainer 
+  ResponsiveContainer,
+  ReferenceLine,
+  Label
 } from 'recharts';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -52,6 +54,9 @@ const getWeatherDescription = (code: number) => {
   if (code >= 80) return 'Showers';
   return 'Cloudy';
 };
+
+// Saturation Vapor Pressure (Magnus-Tetens)
+const getPs = (t: number) => 6.112 * Math.exp((17.67 * t) / (t + 243.5));
 
 export default function App() {
   const [weather, setWeather] = useState<any>(null);
@@ -96,9 +101,6 @@ export default function App() {
     const tIn = indoorTemp;
     const rhIn = indoorHumidity;
 
-    // Saturation Vapor Pressure (Magnus-Tetens)
-    const getPs = (t: number) => 6.112 * Math.exp((17.67 * t) / (t + 243.5));
-    
     const psOut = getPs(tOut);
     const pOut = psOut * (rhOut / 100); // Actual vapor pressure outdoor
 
@@ -118,11 +120,21 @@ export default function App() {
 
   const advice = calculateVentilation();
 
-  const chartData = weather?.hourly?.time.slice(0, 24).map((time: string, i: number) => ({
-    time: format(new Date(time), 'HH:mm'),
-    temp: weather.hourly.temperature_2m[i],
-    humidity: weather.hourly.relative_humidity_2m[i],
-  }));
+  const chartData = weather?.hourly?.time.slice(0, 24).map((time: string, i: number) => {
+    const tOut = weather.hourly.temperature_2m[i];
+    const rhOut = weather.hourly.relative_humidity_2m[i];
+    const psOut = getPs(tOut);
+    const pOut = psOut * (rhOut / 100);
+    const psIn = getPs(indoorTemp);
+    const expectedIndoorHumidity = (pOut / psIn) * 100;
+
+    return {
+      time: format(new Date(time), 'HH:mm'),
+      temp: tOut,
+      humidity: rhOut,
+      expectedIndoorHumidity: Math.round(expectedIndoorHumidity),
+    };
+  });
 
   return (
     <div className="min-h-screen bg-[#f5f5f5] text-slate-900 font-sans p-4 md:p-8">
@@ -344,14 +356,18 @@ export default function App() {
               <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-100">
                 <div className="flex items-center justify-between mb-8">
                   <h3 className="text-sm font-bold uppercase tracking-widest text-slate-400">24-Hour Forecast</h3>
-                  <div className="flex gap-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-3 h-3 rounded-full bg-slate-900" />
-                      <span className="text-xs font-medium text-slate-500">Temp</span>
-                    </div>
+                  <div className="flex flex-wrap gap-4">
                     <div className="flex items-center gap-2">
                       <div className="w-3 h-3 rounded-full bg-blue-400" />
-                      <span className="text-xs font-medium text-slate-500">Humidity</span>
+                      <span className="text-xs font-medium text-slate-500">Outdoor Hum</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-3 h-3 rounded-full bg-emerald-500" />
+                      <span className="text-xs font-medium text-slate-500">Expected Indoor Hum</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-3 h-1 bg-red-400 opacity-50" />
+                      <span className="text-xs font-medium text-slate-500">Target (55%)</span>
                     </div>
                   </div>
                 </div>
@@ -367,6 +383,10 @@ export default function App() {
                           <stop offset="5%" stopColor="#60a5fa" stopOpacity={0.1}/>
                           <stop offset="95%" stopColor="#60a5fa" stopOpacity={0}/>
                         </linearGradient>
+                        <linearGradient id="colorExp" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.1}/>
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                        </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                       <XAxis 
@@ -376,7 +396,13 @@ export default function App() {
                         tick={{ fontSize: 10, fill: '#94a3b8' }}
                         interval={3}
                       />
-                      <YAxis hide />
+                      <YAxis 
+                        axisLine={false} 
+                        tickLine={false} 
+                        tick={{ fontSize: 10, fill: '#94a3b8' }}
+                        tickFormatter={(val) => `${val}%`}
+                        width={35}
+                      />
                       <Tooltip 
                         contentStyle={{ 
                           borderRadius: '16px', 
@@ -385,14 +411,20 @@ export default function App() {
                           fontSize: '12px'
                         }} 
                       />
-                      <Area 
-                        type="monotone" 
-                        dataKey="temp" 
-                        stroke="#0f172a" 
-                        strokeWidth={2}
-                        fillOpacity={1} 
-                        fill="url(#colorTemp)" 
-                      />
+                      <ReferenceLine 
+                        y={55} 
+                        stroke="#f87171" 
+                        strokeDasharray="3 3" 
+                        strokeOpacity={0.5}
+                      >
+                        <Label 
+                          value="55%" 
+                          position="right" 
+                          fill="#f87171" 
+                          fontSize={10} 
+                          fontWeight="bold"
+                        />
+                      </ReferenceLine>
                       <Area 
                         type="monotone" 
                         dataKey="humidity" 
@@ -400,6 +432,15 @@ export default function App() {
                         strokeWidth={2}
                         fillOpacity={1} 
                         fill="url(#colorHum)" 
+                      />
+                      <Area 
+                        type="monotone" 
+                        dataKey="expectedIndoorHumidity" 
+                        stroke="#10b981" 
+                        strokeWidth={2}
+                        strokeDasharray="5 5"
+                        fillOpacity={1} 
+                        fill="url(#colorExp)" 
                       />
                     </AreaChart>
                   </ResponsiveContainer>
